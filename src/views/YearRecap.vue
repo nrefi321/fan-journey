@@ -2,55 +2,57 @@
 import { computed, reactive, ref, watch, nextTick } from 'vue'
 import { useFanJourney } from '../composables/useFanJourney'
 import { blank, summarize, moments } from '../utils/yearRecap'
+import { designs, other, nextStyle, originText } from '../utils/coverDesign'
 const { EVENTS, state } = useFanJourney()
-const key = 'fan-journey-recap-v1'
-const message = ref('')
-let saved = {}
-try { saved = JSON.parse(localStorage.getItem(key) || '{}') || {} } catch { message.value = 'อ่านการ์ดเดิมไม่ได้ แต่ยังทำการ์ดได้' }
-const data = reactive({ source: saved.source || '', era: saved.era || '', pages: saved.pages || {} })
-const years = [...new Set([2026, new Date().getFullYear(), ...EVENTS.map(e => Number(e.date.slice(0,4)))])].sort((a,b)=>b-a)
-const year = ref(2026), onlyCard = ref(false), cover = ref(null)
-const initialOpen = !data.source && !data.era
-const page = computed(() => data.pages[year.value] || blank())
-const recap = computed(() => summarize(EVENTS,state.attendances,year.value,page.value))
-const sources = ['คลิป TikTok','โพสต์ใน X','เพื่อนป้ายยา','ดูซีรีส์เอง','จำไม่ได้แล้ว']
-const eras = ['ก่อนซีรีส์เรื่องแรก','ช่วงเรื่องแรก','ช่วงเรื่องที่ 2','ไม่แน่ใจ']
-const modeLabels = ['ไปหน้างาน','ดูออนไลน์','เช็กอินเดิม · ยังไม่ระบุวิธีร่วมงาน']
-const stats = computed(()=>recap.value.counts.map((n,i)=>({n,label:modeLabels[i]})).filter(x=>x.n))
-function edit(fn) { const p = data.pages[year.value] ||= blank(); fn(p); if (!recap.value.star) p.star = '' }
-function origin(k,v) { data[k] = data[k] === v ? '' : v }
-function mode(e,v) { edit(p => { p.modes[e.id] = e.mode === v ? (state.attendances[e.id] ? 'legacy' : '') : v }) }
-function pick(m) { edit(p => { p.picks = p.picks.includes(m) ? p.picks.filter(x=>x!==m) : [...p.picks,m] }) }
-watch(data, () => { try { localStorage.setItem(key,JSON.stringify(data)); message.value='' } catch { message.value='บันทึกในเครื่องไม่ได้ กรุณาเก็บภาพหน้าจอก่อนปิด' } }, {deep:true,flush:'sync'})
-const originLine = computed(()=>[data.source && `โดนตกจาก${data.source}`, data.era && `เริ่มตาม${data.era}`].filter(Boolean).join(' · ').replace('โดนตกจากจำไม่ได้แล้ว','จำจุดเริ่มต้นไม่ได้แล้ว').replace('เริ่มตามไม่แน่ใจ','จำช่วงที่เริ่มตามไม่ได้'))
-const caption = computed(()=>[`ปี ${year.value} ของฉันกับลีน่า–หมิว`,originLine.value,...stats.value.map(s=>`${s.label} ${s.n} งาน`),...recap.value.picks,recap.value.star && `โมเมนต์โปรด: ${recap.value.star}`,'#LenaMiu'].filter(Boolean).join('\n'))
-async function preview() { onlyCard.value=true; await nextTick(); cover.value?.focus() }
+const key='fan-journey-recap-v1', message=ref(''), photoMessage=ref('')
+let saved={}
+try { saved=JSON.parse(localStorage.getItem(key)||'{}') || {} } catch { message.value='อ่านข้อมูลเดิมไม่ได้' }
+const data=reactive({source:saved.source||'',custom:saved.custom||'',era:saved.era||'',pages:saved.pages||{}})
+const years=[...new Set([2026,new Date().getFullYear(),...EVENTS.map(e=>Number(e.date.slice(0,4)))])].sort((a,b)=>b-a)
+const year=ref(2026), onlyCard=ref(false), cover=ref(null), busy=ref(false)
+const page=computed(()=>data.pages[year.value]||blank())
+const recap=computed(()=>summarize(EVENTS,state.attendances,year.value,page.value))
+const sources=['คลิป TikTok','โพสต์ใน X','YouTube','ทีวี','เพื่อนป้ายยา','ดูซีรีส์เอง','เจอที่อีเวนต์','จำไม่ได้แล้ว',other]
+const eras=['ตั้งแต่ละครช่อง','ซีรีส์เรื่องแรก · รักสุดท้าย My Safe Zone','ซีรีส์เรื่องที่ 2 · Pls Love รักได้ไหม','เริ่มตามจากอีเวนต์','ไม่แน่ใจ']
+const eraList=computed(()=>data.era && !eras.includes(data.era)?[...eras,data.era]:eras)
+const initialOpen=!data.source||!data.era
+const labels=['ไปหน้างาน','ดูออนไลน์','เช็กอินเดิม · ยังไม่ระบุวิธีร่วมงาน']
+const stats=computed(()=>recap.value.counts.map((n,i)=>({n,label:labels[i]})).filter(x=>x.n))
+const story=computed(()=>originText(data.source,data.custom,data.era))
+function entry(y=year.value){return data.pages[y] ||= blank()}
+function edit(fn){const p=entry();fn(p);if(!recap.value.star)p.star=''}
+function mode(e,v){edit(p=>{p.modes[e.id]=e.mode===v?(state.attendances[e.id]?'legacy':''):v})}
+function pick(m){edit(p=>{p.picks=p.picks.includes(m)?p.picks.filter(x=>x!==m):[...p.picks,m]})}
+watch(data,()=>{try{localStorage.setItem(key,JSON.stringify(data));message.value=''}catch{message.value='พื้นที่เก็บข้อมูลไม่พอ การแก้ไขยังอยู่ในหน้านี้ กรุณาจับภาพก่อนปิด'}},{deep:true})
+watch(year,()=>{const p=entry();if(!Number.isInteger(p.design)||!designs[p.design])p.design=nextStyle(null);photoMessage.value=''}, {immediate:true})
+const photo=ref(''), photoKey=y=>`fan-journey-cover-photo-${y}`
+watch(year,y=>{try{photo.value=localStorage.getItem(photoKey(y))||''}catch{photo.value=''}},{immediate:true})
+async function addPhoto(ev){const file=ev.target.files?.[0];ev.target.value='';if(!file)return;const y=year.value;photoMessage.value='';if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>12*1024*1024){photoMessage.value='เลือกรูป JPG, PNG หรือ WebP ไม่เกิน 12 MB';return}busy.value=true;const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();const scale=Math.min(1,900/Math.max(img.naturalWidth,img.naturalHeight));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.naturalWidth*scale));c.height=Math.max(1,Math.round(img.naturalHeight*scale));const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,0,0,c.width,c.height);const src=c.toDataURL('image/jpeg',.78);localStorage.setItem(photoKey(y),src);if(year.value===y)photo.value=src}catch{photoMessage.value='เก็บรูปไม่ได้ ลองใช้ภาพขนาดเล็กลง'}finally{URL.revokeObjectURL(url);busy.value=false}}
+function removePhoto(){try{localStorage.removeItem(photoKey(year.value));photo.value='';photoMessage.value=''}catch{photoMessage.value='ลบรูปจากเครื่องไม่ได้'}}
+const caption=computed(()=>[`ปี ${year.value} ของฉันกับลีน่า–หมิว`,story.value,...stats.value.map(s=>`${s.label} ${s.n} งาน`),...recap.value.picks,recap.value.star&&`โมเมนต์โปรด: ${recap.value.star}`,'#LenaMiu'].filter(Boolean).join('\n'))
+async function preview(){onlyCard.value=true;await nextTick();cover.value?.focus()}
 </script>
 <template>
-  <main class="recap">
-    <div class="rail"><span class="micro">FAN JOURNEY / YEARBOOK</span><RouterLink to="/journey/timeline">ไทม์ไลน์ของฉัน ↗</RouterLink></div>
-    <article ref="cover" tabindex="-1" class="cover" aria-label="การ์ดประจำปี" aria-live="polite">
-      <div class="mast micro"><span>LENA × MIU</span><span>ANNUAL EDITION</span></div>
-      <svg class="flower" viewBox="0 0 120 160" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M40 153Q73 116 70 58M52 136Q34 129 30 110Q50 112 56 128M63 111Q83 106 93 86Q69 92 64 105"/><g transform="translate(70 52)"><ellipse v-for="a in [0,60,120,180,240,300]" :key="a" cx="0" cy="-16" rx="8" ry="17" :transform="`rotate(${a})`"/><circle r="4"/></g></svg>
-      <div class="year">{{ year }}</div><h2>ปีของฉันกับลีน่า–หมิว</h2>
-      <p class="story">{{ originLine || (stats.length || recap.picks.length ? 'โมเมนต์ที่ฉันอยากเก็บไว้' : 'ทุกคนมีหน้าแรกของตัวเอง') }}</p>
-      <dl v-if="stats.length" class="stats"><div v-for="s in stats" :key="s.label"><dt>{{ s.label }}</dt><dd>{{ s.n }} <small>งาน</small></dd></div></dl>
-      <p v-if="recap.picks.length" class="memories">{{ recap.picks.join('  ·  ') }}</p>
-      <div v-if="recap.star" class="favorite"><span class="micro">✦ โมเมนต์โปรด</span><p>{{ recap.star }}</p></div>
-      <div class="folio micro"><span>MY FAN JOURNEY</span><span>VOL. {{ year }}</span></div>
-    </article>
-    <p v-if="message" role="alert">{{ message }}</p>
-    <template v-if="!onlyCard">
-      <div class="tools"><div><h3>เติมเรื่องของเรา</h3><p>แตะเฉพาะที่อยากเล่า ข้ามได้ทุกข้อ</p></div><label>ปี <select v-model="year"><option v-for="y in years" :key="y" :value="y">{{ y }}</option></select></label></div>
-      <details :open="initialOpen"><summary><i>01</i>จุดเริ่มต้นของเรา</summary><h4>โดนตกจากไหน?</h4><div class="chips"><button v-for="v in sources" :key="v" :aria-pressed="data.source===v" @click="origin('source',v)">{{ v }}</button></div><h4>เริ่มตามช่วงไหน?</h4><div class="chips"><button v-for="v in eras" :key="v" :aria-pressed="data.era===v" @click="origin('era',v)">{{ v }}</button></div></details>
-      <details><summary><i>02</i>งานที่ร่วมปีนี้ <small>{{ recap.counts.reduce((a,b)=>a+b,0) }} งาน</small></summary><p>เช็กอินเดิมยังอยู่ เลือกได้ว่าไปเองหรือดูออนไลน์</p><p v-if="!recap.rows.length">ยังไม่มีงานในรายการปีนี้ เลือกโมเมนต์ด้านล่างแทนได้</p><div v-for="e in recap.rows" :key="e.id" class="row"><small>{{ e.date }} {{ e.mode==='legacy'?'· เช็กอินไว้แล้ว':'' }}</small><b>{{ e.title }}</b><div class="chips"><button v-for="(v,i) in ['onsite','online']" :key="v" :aria-pressed="e.mode===v" @click="mode(e,v)">{{ modeLabels[i] }}</button><button v-if="e.mode" @click="edit(p=>{p.modes[e.id]=''})">ไม่ใส่ในการ์ด</button></div></div></details>
-      <details open><summary><i>03</i>โมเมนต์กับด้อม</summary><div class="chips"><button v-for="m in moments" :key="m" :aria-pressed="recap.picks.includes(m)" @click="pick(m)">{{ m }}</button></div></details>
-      <details v-if="recap.favorites.length"><summary><i>04</i>โมเมนต์โปรด</summary><div class="chips"><button v-for="f in recap.favorites" :key="f.id" :aria-pressed="page.star===f.id" @click="edit(p=>{p.star=p.star===f.id?'':f.id})">{{ f.title }}</button></div></details>
-      <button class="primary" @click="preview">ดูการ์ดของฉัน <span>→</span></button>
-    </template>
-    <div v-else class="actions"><button @click="onlyCard=false">← แก้ไขการ์ด</button><a :href="'https://twitter.com/intent/tweet?text='+encodeURIComponent(caption)" target="_blank" rel="noopener noreferrer">แชร์ข้อความไป X ↗</a><p>จับภาพหน้าจอเพื่อเก็บการ์ดใบนี้</p></div>
-  </main>
+<main class="recap" :data-art="page.design">
+  <div class="rail"><span class="micro">FAN JOURNEY / YEARBOOK</span></div>
+  <article ref="cover" tabindex="-1" class="cover" aria-label="การ์ดประจำปี" aria-live="polite">
+    <div class="mast micro"><span>LENA × MIU</span><span>ANNUAL EDITION</span></div>
+    <div class="hero"><div><div class="year">{{ year }}</div><h1>ปีของฉันกับลีน่า–หมิว</h1></div><figure v-if="photo"><img :src="photo" alt="ภาพที่เลือกสำหรับการ์ด"/></figure><span v-else class="mark" aria-hidden="true">{{ ['✿','☁','❧','✧','☀'][page.design] }}</span></div>
+    <p class="story">{{ story || 'ทุกคนมีหน้าแรกของตัวเอง' }}</p>
+    <dl v-if="stats.length"><div v-for="s in stats" :key="s.label"><dt>{{s.label}}</dt><dd>{{s.n}} <small>งาน</small></dd></div></dl>
+    <p v-if="recap.picks.length">{{ recap.picks.join(' · ') }}</p><blockquote v-if="recap.star"><small>✦ โมเมนต์โปรด</small><br>{{recap.star}}</blockquote>
+    <footer class="micro"><span>MY FAN JOURNEY</span><span>{{ designs[page.design] }}</span></footer>
+  </article>
+  <p v-if="message" role="alert">{{message}}</p>
+  <template v-if="!onlyCard">
+    <div class="tools"><div><h2>เติมเรื่องของเรา</h2><p>แตะเฉพาะที่อยากเล่า ข้ามได้ทุกข้อ</p></div><label>ปี <select v-model="year"><option v-for="y in years" :key="y" :value="y">{{y}}</option></select></label></div>
+    <section class="studio"><h3>แต่งหน้าปก</h3><div class="chips"><button @click="entry().design=nextStyle(page.design)">⤨ สุ่มสไตล์ใหม่</button><label class="upload"><input type="file" accept="image/jpeg,image/png,image/webp" :disabled="busy" @change="addPhoto">{{busy?'กำลังเตรียมรูป…':photo?'เปลี่ยนรูป':'＋ เพิ่มรูปดารา'}}</label><button v-if="photo" :disabled="busy" @click="removePhoto">ลบรูป</button></div><small>ใช้รูปที่มีสิทธิ์ใช้ รูปเก็บในอุปกรณ์นี้เท่านั้น</small><p v-if="photoMessage" role="alert">{{photoMessage}}</p></section>
+    <details :open="initialOpen"><summary>01　จุดเริ่มต้นของเรา</summary><h4>โดนตกจากไหน?</h4><div class="chips"><button v-for="v in sources" :key="v" :aria-pressed="data.source===v" @click="data.source=data.source===v?'':v">{{v}}</button></div><label v-if="data.source===other" class="custom">ระบุช่องทางอื่น (ไม่บังคับ)<input v-model="data.custom" maxlength="80" placeholder="เช่น คลิปที่เพื่อนส่งมา"></label><h4>เริ่มตามช่วงไหน?</h4><div class="chips"><button v-for="v in eraList" :key="v" :aria-pressed="data.era===v" @click="data.era=data.era===v?'':v">{{v}}</button></div></details>
+    <details><summary>02　งานที่ร่วมปีนี้ · {{recap.counts.reduce((a,b)=>a+b,0)}} งาน</summary><p>เลือกวิธีร่วมงานได้โดยไม่เปลี่ยนบันทึกเดิม</p><p v-if="!recap.rows.length">ปีนี้ยังไม่มีงานในรายการ</p><div v-for="e in recap.rows" :key="e.id" class="row"><small>{{e.date}} {{e.mode==='legacy'?'· เช็กอินไว้แล้ว':''}}</small><b>{{e.title}}</b><div class="chips"><button v-for="(v,i) in ['onsite','online']" :key="v" :aria-pressed="e.mode===v" @click="mode(e,v)">{{labels[i]}}</button><button v-if="e.mode" @click="edit(p=>{p.modes[e.id]=''})">ไม่ใส่ในการ์ด</button></div></div></details>
+    <details open><summary>03　โมเมนต์กับด้อม</summary><div class="chips"><button v-for="m in moments" :key="m" :aria-pressed="recap.picks.includes(m)" @click="pick(m)">{{m}}</button></div></details>
+    <details v-if="recap.favorites.length"><summary>04　โมเมนต์โปรด</summary><div class="chips"><button v-for="f in recap.favorites" :key="f.id" :aria-pressed="page.star===f.id" @click="edit(p=>{p.star=p.star===f.id?'':f.id})">{{f.title}}</button></div></details>
+    <button class="primary" @click="preview">ดูการ์ดของฉัน →</button>
+  </template><div v-else class="actions"><button @click="onlyCard=false">← แก้ไขการ์ด</button><a :href="'https://twitter.com/intent/tweet?text='+encodeURIComponent(caption)" target="_blank" rel="noopener noreferrer">แชร์ข้อความไป X ↗</a><p>จับภาพหน้าจอเพื่อเก็บการ์ดพร้อมรูป</p></div>
+</main>
 </template>
-<style scoped>
-.recap{--ink:#30332e;--muted:#595f54;--rule:#d8d9d1;--chip:#fafbf6;--sel:#324b40;color:var(--ink);max-width:39rem;margin:auto;padding:18px clamp(14px,4vw,28px) 6rem;line-height:1.55}.micro,.year,.row small,.recap i{font-variant-numeric:tabular-nums}.micro{font:600 .65rem/1.5 ui-monospace,monospace;letter-spacing:.13em}.rail,.mast,.folio,.tools,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px}.rail{color:var(--muted);margin-bottom:10px}.recap a{color:inherit;text-underline-offset:4px}.rail a,.actions a{display:inline-flex;align-items:center;min-height:44px;font-size:.88rem}.cover{position:relative;isolation:isolate;overflow:hidden;padding:clamp(20px,5vw,36px);border:1px solid #d5cfbf;border-radius:4px 16px 16px 4px;color:#30372f;background:linear-gradient(90deg,#dfd8c8 0,#f6f1e6 6px,#fffaf0 15px,#f9f4e9 85%,#f0ebdd);box-shadow:0 12px 28px -16px #232b2880}.mast,.folio{color:#536052}.mast{border-bottom:1px solid #c7c8b7;padding-bottom:12px}.year{font:italic clamp(4.5rem,15vw,7.2rem)/1 Georgia,serif;letter-spacing:-.08em;margin:24px 0 8px;color:#344a3c}.flower{position:absolute;z-index:-1;right:4%;top:52px;width:clamp(65px,18%,110px);color:#829582}.cover h2{font-size:clamp(1.35rem,5vw,2rem);font-weight:600;line-height:1.45;margin:0}.story,.memories{margin:8px 0;color:#505a4e}.folio{margin-top:24px;padding-top:12px;border-top:1px solid #c7c8b7}.stats{display:flex;flex-wrap:wrap;gap:12px 24px;margin:18px 0}.stats dt{font-size:.8rem;color:#505a4e}.stats dd{margin:0;font:1.7rem Georgia,serif}.stats small{font:normal .85rem sans-serif}.favorite{border-inline-start:2px solid #a36962;padding:2px 12px;margin:16px 0;color:#714340}.favorite p{margin:3px 0}.tools{margin:28px 0 12px;flex-wrap:wrap}.tools h3{margin:0;font-size:1.28rem}.tools p,.actions p{margin:3px 0;color:var(--muted);font-size:.88rem}.recap details{border-top:1px solid var(--rule);padding:4px 0}.recap summary{min-height:48px;display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:600;list-style:none}.recap summary::-webkit-details-marker{display:none}.recap summary:after{content:'+';margin-left:auto;color:var(--muted)}.recap details[open]>summary:after{content:'−'}.recap i,.row small,.recap summary small{color:var(--muted);font:500 .77rem ui-monospace,monospace}.recap h4{margin:12px 0 6px;font-size:.92rem}.chips{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 12px}.recap button,.recap select{font:inherit;min-height:44px;background:var(--chip);color:var(--ink);border:1px solid var(--rule);border-radius:11px;padding:7px 12px;cursor:pointer}.chips button{font-size:.9rem}.chips button[aria-pressed=true],.recap .primary{background:var(--sel);color:white;border-color:var(--sel)}.chips button[aria-pressed=true]:before{content:'✓ '}.recap :focus-visible{outline:3px solid #b47550;outline-offset:3px}.recap .primary{width:100%;margin-top:16px;display:flex;justify-content:space-between;align-items:center;padding:12px 18px}.row{border-top:1px solid var(--rule);padding-top:12px}.row b{display:block;margin:4px 0}.actions{margin-top:16px;flex-wrap:wrap}.actions p{width:100%}:global(html[data-theme=dark]) .recap{--ink:#f3f1e8;--muted:#c0c6b8;--rule:#535951;--chip:#303630;--sel:#3f6453}.recap article,.recap button{overflow-wrap:anywhere}
-</style>
+<style src="./yearbook.css"></style>
